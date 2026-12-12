@@ -1143,6 +1143,14 @@ input[type="range"]::-moz-range-thumb {
     text-align: center;
 }
 
+.app-version {
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    opacity: 0.65;
+    margin-top: 16px;
+}
+
 .mt-8 { margin-top: 8px; }
 .mt-12 { margin-top: 12px; }
 .mt-16 { margin-top: 16px; }

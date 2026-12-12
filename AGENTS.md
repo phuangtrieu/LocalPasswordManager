@@ -26,7 +26,7 @@ Quick architectural reference for AI coding assistants and maintainers working o
 | `js/i18n.js` | Bilingual dictionary (`vi`, `en`): `initI18n`, `setLang`, `getLang`, `t`, `updateDOM`. Dispatches `document` `'langchange'` event on switch. |
 | `js/password-gen.js` | Cryptographically random password generator (`generatePassword`) using `crypto.getRandomValues` + Fisher-Yates shuffle, plus strength evaluator (`getPasswordStrength`). |
 | `js/utils.js` | `generateId`, `copyToClipboard`, `showToast`, `debounce`, `showLoading`, `hideLoading`, `getWebsiteInitial`, `formatWebsite`. |
-| `sw.js` | PWA Service Worker (network-first with cache fallback). Current cache version: `piyh-v3`. |
+| `sw.js` | PWA Service Worker (network-first with `cache: 'no-cache'` revalidation and cache fallback). Current cache version: `piyh-v4`. |
 | `manifest.json` | PWA web app manifest (`start_url: "./index.html"`). |
 | `README.md` / `README_en.md` | End-user setup and usage documentation (Vietnamese & English). |
 
@@ -104,7 +104,7 @@ All data lives in the **first tab** of the user's Google Spreadsheet (tab name a
 
 ## 7. Critical Conventions & Gotchas for Future Changes
 
-1. **Always bump `CACHE_NAME` in `sw.js`** (e.g. `piyh-v3` -> `piyh-v4`) whenever changing HTML/CSS/JS files; otherwise GitHub Pages / PWA users will continue running stale cached JS.
+1. **Always bump `CACHE_NAME` in `sw.js` AND the `?v=<n>` query string** across `index.html`, `sw.js`, and all JS `import` specifiers (currently `?v=4` / `piyh-v4`) whenever changing HTML/CSS/JS files. All imports pointing to the same module (e.g. `./i18n.js?v=4`) must share the exact same `?v=<n>` string so ES module singleton state (`currentLang`, `currentMasterPassword`) is shared across modules and browsers bypass GitHub Pages' 10-minute `max-age=600` HTTP cache immediately.
 2. **Keep paths relative (`./...`)** in `sw.js`, `manifest.json`, and `app.js` SW registration so deployments on subpaths (`https://<user>.github.io/<repo>/`) work without 404s.
 3. **i18n parity**: Every key added to `dictionary.vi` in `js/i18n.js` must also exist in `dictionary.en`. Dynamic HTML strings should use `t('key')` and re-render on `document` `'langchange'` events.
 4. **HTML injection safety**: Always wrap user-entered strings (`website`, `username`, sheet titles) with `escapeHtml()` when injecting into `innerHTML`, and never embed raw passwords inside inline HTML `onclick="..."` string literals (look up by `entry.id` instead).

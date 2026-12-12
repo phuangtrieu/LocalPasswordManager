@@ -4,8 +4,8 @@
    session management
    ============================================ */
 
-import { hashPassword } from './crypto.js';
-import * as GSheets from './gsheets.js';
+import { hashPassword } from './crypto.js?v=4';
+import * as GSheets from './gsheets.js?v=4';
 
 let masterPasswordHash = null;
 let currentMasterPassword = null;

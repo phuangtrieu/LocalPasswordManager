@@ -3,11 +3,11 @@
    Handles routing, UI rendering, and orchestration
    ============================================ */
 
-import * as Auth from './auth.js';
-import * as Crypto from './crypto.js';
-import * as GSheets from './gsheets.js';
-import { generatePassword, getPasswordStrength } from './password-gen.js';
-import { t, initI18n } from './i18n.js';
+import * as Auth from './auth.js?v=4';
+import * as Crypto from './crypto.js?v=4';
+import * as GSheets from './gsheets.js?v=4';
+import { generatePassword, getPasswordStrength } from './password-gen.js?v=4';
+import { t, initI18n } from './i18n.js?v=4';
 import {
     copyToClipboard,
     showToast,
@@ -17,7 +17,7 @@ import {
     getWebsiteInitial,
     formatWebsite,
     debounce,
-} from './utils.js';
+} from './utils.js?v=4';
 
 // ============================================
 // State
@@ -1114,8 +1114,23 @@ document.addEventListener('DOMContentLoaded', init);
 
 // Register Service Worker
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-        // SW registration failed, likely running from file:// protocol
-        // This is fine, PWA features just won't work
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloadedForSw = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloadedForSw) {
+            reloadedForSw = true;
+            window.location.reload();
+        }
     });
+
+    navigator.serviceWorker
+        .register('./sw.js')
+        .then((reg) => {
+            reg.update().catch(() => {});
+        })
+        .catch(() => {
+            // SW registration failed, likely running from file:// protocol
+            // This is fine, PWA features just won't work
+        });
 }

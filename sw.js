@@ -2,26 +2,34 @@
    Service Worker — SecureVault PWA
    ============================================ */
 
-const CACHE_NAME = 'piyh-v3';
+const CACHE_NAME = 'piyh-v4';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
-    './css/style.css',
-    './js/app.js',
-    './js/auth.js',
-    './js/crypto.js',
-    './js/gsheets.js',
-    './js/password-gen.js',
-    './js/utils.js',
-    './js/i18n.js',
-    './manifest.json',
+    './css/style.css?v=4',
+    './js/app.js?v=4',
+    './js/auth.js?v=4',
+    './js/crypto.js?v=4',
+    './js/gsheets.js?v=4',
+    './js/password-gen.js?v=4',
+    './js/utils.js?v=4',
+    './js/i18n.js?v=4',
+    './manifest.json?v=4',
 ];
 
-// Install — cache static assets
+// Install — fetch fresh assets (bypassing HTTP cache) and cache them
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            return cache.addAll(ASSETS_TO_CACHE);
+        caches.open(CACHE_NAME).then(async (cache) => {
+            await Promise.all(
+                ASSETS_TO_CACHE.map(async (url) => {
+                    const response = await fetch(url, { cache: 'reload' });
+                    if (!response.ok) {
+                        throw new Error(`Failed to cache ${url}: ${response.status}`);
+                    }
+                    await cache.put(url, response);
+                })
+            );
         })
     );
     self.skipWaiting();
@@ -41,7 +49,7 @@ self.addEventListener('activate', (event) => {
     self.clients.claim();
 });
 
-// Fetch — network first, cache fallback
+// Fetch — revalidate with network first, cache fallback
 self.addEventListener('fetch', (event) => {
     // Skip non-GET and external API requests
     if (event.request.method !== 'GET') return;
@@ -51,7 +59,7 @@ self.addEventListener('fetch', (event) => {
     if (event.request.url.includes('fonts.gstatic.com')) return;
 
     event.respondWith(
-        fetch(event.request)
+        fetch(event.request, { cache: 'no-cache' })
             .then((response) => {
                 // Cache successful responses
                 if (response.ok) {
