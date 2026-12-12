@@ -25,6 +25,7 @@ import {
 let entries = [];
 let filteredEntries = [];
 let currentScreen = null;
+let editingEntryId = null;
 let isGoogleReady = false;
 
 // ============================================
@@ -168,7 +169,7 @@ function initSetupScreen() {
             if (error) {
                 showToast(`${t('toast_login_err')}${error}`, 'error');
                 googleStatus.className = 'status-badge status-error';
-                googleStatus.innerHTML = '<span class="status-dot"></span><span>Lỗi kết nối</span>';
+                googleStatus.innerHTML = t('status_conn_error');
                 return;
             }
 
@@ -176,7 +177,7 @@ function initSetupScreen() {
             const test = await GSheets.testConnection();
             if (test.success) {
                 googleStatus.className = 'status-badge status-success';
-                googleStatus.innerHTML = `<span class="status-dot"></span><span>Đã kết nối: ${test.title || 'Sheet'}</span>`;
+                googleStatus.innerHTML = `<span class="status-dot"></span><span>${t('status_connected_prefix')}${escapeHtml(test.title || 'Sheet')}</span>`;
                 showToast(t('toast_google_success'), 'success');
 
                 // Check if master password already exists
@@ -189,7 +190,7 @@ function initSetupScreen() {
                 }
             } else {
                 googleStatus.className = 'status-badge status-error';
-                googleStatus.innerHTML = '<span class="status-dot"></span><span>Không thể truy cập Sheet</span>';
+                googleStatus.innerHTML = t('status_sheet_denied');
                 showToast(`${t('toast_conn_err')}: ${test.error}`, 'error');
             }
         });
@@ -363,7 +364,7 @@ function initDashboardScreen() {
             }
 
             try {
-                showLoading('Đang tạo file cấu hình...');
+                showLoading(t('toast_exporting'));
                 
                 const jsonStr = JSON.stringify({
                     sheetUrl: config.sheetUrl,
@@ -409,6 +410,8 @@ function initDashboardScreen() {
         Auth.logout();
         entries = [];
         filteredEntries = [];
+        if (searchInput) searchInput.value = '';
+        resetAddScreen();
         showToast(t('toast_logout'), 'info');
         showScreen('login');
     });
@@ -416,29 +419,21 @@ function initDashboardScreen() {
     // Search
     searchInput.addEventListener(
         'input',
-        debounce((e) => {
-            const query = e.target.value.toLowerCase().trim();
-            if (!query) {
-                filteredEntries = [...entries];
-            } else {
-                filteredEntries = entries.filter(
-                    (entry) =>
-                        entry.website.toLowerCase().includes(query) ||
-                        entry.username.toLowerCase().includes(query)
-                );
-            }
+        debounce(() => {
+            applySearchFilter();
             renderEntries();
         }, 200)
     );
 
     // FAB — go to add screen
     fabAdd.addEventListener('click', () => {
+        resetAddScreen();
         showScreen('add');
     });
 }
 
 // ============================================
-// Add Screen Logic
+// Add / Edit Screen Logic
 // ============================================
 function initAddScreen() {
     const btnBack = document.getElementById('btn-back');
@@ -454,7 +449,7 @@ function initAddScreen() {
 
     // Back button
     btnBack.addEventListener('click', () => {
-        clearAddForm();
+        resetAddScreen();
         showScreen('dashboard');
     });
 
@@ -467,13 +462,15 @@ function initAddScreen() {
         const pw = generatePassword(length, options);
         passwordInput.value = pw;
         passwordInput.type = 'text'; // Show generated password
+        const toggleBtn = passwordInput.parentElement.querySelector('.btn-toggle-pw');
+        if (toggleBtn) toggleBtn.textContent = '🔒';
         updateStrengthMeter('add-strength', pw);
     });
 
     // Copy new password
     btnCopyNewPw.addEventListener('click', () => {
         if (passwordInput.value) {
-            copyToClipboard(passwordInput.value, 'mật khẩu');
+            copyToClipboard(passwordInput.value, t('lbl_password'));
         }
     });
 
@@ -504,7 +501,7 @@ function initAddScreen() {
         updateStrengthMeter('add-strength', passwordInput.value);
     });
 
-    // Save button
+    // Save / Update button
     btnSave.addEventListener('click', async () => {
         const website = websiteInput.value.trim();
         const username = usernameInput.value.trim();
@@ -526,36 +523,90 @@ function initAddScreen() {
             return;
         }
 
-        try {
-            showLoading('Đang mã hóa và lưu...');
+        const masterPw = Auth.getMasterPassword();
+        if (!masterPw) {
+            showToast(t('toast_no_login_export'), 'error');
+            showScreen('login');
+            return;
+        }
 
-            const masterPw = Auth.getMasterPassword();
+        const isEditMode = Boolean(editingEntryId);
+
+        try {
+            showLoading(t(isEditMode ? 'toast_updating' : 'toast_saving'));
+
             const encWebsite = await Crypto.encrypt(website, masterPw);
             const encUsername = await Crypto.encrypt(username, masterPw);
             const encPassword = await Crypto.encrypt(password, masterPw);
-            const entryId = generateId();
 
-            await GSheets.appendRow([entryId, encWebsite, encUsername, encPassword]);
+            if (isEditMode) {
+                const targetId = editingEntryId;
+                const rows = await GSheets.fetchAllRows();
+                let rowIndex = -1;
+                for (let i = 0; i < rows.length; i++) {
+                    if (rows[i][0] === targetId) {
+                        rowIndex = i;
+                        break;
+                    }
+                }
 
-            // Add to local state
-            entries.push({
-                id: entryId,
-                website,
-                username,
-                password,
-                encryptedPassword: encPassword,
-                rowIndex: -1, // Will be corrected on next full fetch
-            });
-            filteredEntries = [...entries];
+                if (rowIndex === -1) {
+                    hideLoading();
+                    showToast(t('toast_update_not_found'), 'error');
+                    return;
+                }
 
-            hideLoading();
-            showToast(t('toast_save_success'), 'success');
-            clearAddForm();
+                await GSheets.updateRow(rowIndex, [
+                    targetId,
+                    encWebsite,
+                    encUsername,
+                    encPassword,
+                ]);
+
+                const entryIndex = entries.findIndex((e) => e.id === targetId);
+                if (entryIndex !== -1) {
+                    entries[entryIndex] = {
+                        ...entries[entryIndex],
+                        website,
+                        username,
+                        password,
+                        encryptedPassword: encPassword,
+                        rowIndex,
+                    };
+                }
+
+                applySearchFilter();
+                hideLoading();
+                showToast(t('toast_update_success'), 'success');
+            } else {
+                const entryId = generateId();
+
+                await GSheets.appendRow([entryId, encWebsite, encUsername, encPassword]);
+
+                // Add to local state
+                entries.push({
+                    id: entryId,
+                    website,
+                    username,
+                    password,
+                    encryptedPassword: encPassword,
+                    rowIndex: -1, // Will be corrected on next full fetch
+                });
+                applySearchFilter();
+
+                hideLoading();
+                showToast(t('toast_save_success'), 'success');
+            }
+
+            resetAddScreen();
             renderEntries();
             showScreen('dashboard');
         } catch (err) {
             hideLoading();
-            showToast(`${t('toast_save_error')}${err.message}`, 'error');
+            showToast(
+                `${t(isEditMode ? 'toast_update_error' : 'toast_save_error')}${err.message}`,
+                'error'
+            );
         }
     });
 }
@@ -569,14 +620,65 @@ function getGenOptions() {
     };
 }
 
-function clearAddForm() {
+function setAddScreenMode(isEdit) {
+    const titleEl = document.getElementById('add-screen-title');
+    const btnSave = document.getElementById('btn-save');
+    const titleKey = isEdit ? 'edit_title' : 'add_title';
+    const btnKey = isEdit ? 'btn_update' : 'btn_save';
+
+    if (titleEl) {
+        titleEl.setAttribute('data-i18n', titleKey);
+        titleEl.innerHTML = t(titleKey);
+    }
+    if (btnSave) {
+        btnSave.setAttribute('data-i18n', btnKey);
+        btnSave.innerHTML = t(btnKey);
+    }
+}
+
+function resetAddScreen() {
+    editingEntryId = null;
     document.getElementById('add-website').value = '';
     document.getElementById('add-username').value = '';
-    document.getElementById('add-password').value = '';
-    document.getElementById('add-password').type = 'password';
+    const passwordInput = document.getElementById('add-password');
+    passwordInput.value = '';
+    passwordInput.type = 'password';
+    const toggleBtn = passwordInput.parentElement.querySelector('.btn-toggle-pw');
+    if (toggleBtn) toggleBtn.textContent = '👁️';
     document.getElementById('gen-options').classList.remove('visible');
     const meter = document.getElementById('add-strength');
     meter.classList.remove('visible');
+    setAddScreenMode(false);
+}
+
+function openEditScreen(entryId) {
+    const entry = entries.find((e) => e.id === entryId);
+    if (!entry) return;
+
+    resetAddScreen();
+    editingEntryId = entryId;
+
+    document.getElementById('add-website').value = entry.website;
+    document.getElementById('add-username').value = entry.username;
+    document.getElementById('add-password').value = entry.password;
+    setAddScreenMode(true);
+    updateStrengthMeter('add-strength', entry.password);
+
+    showScreen('add');
+}
+
+function applySearchFilter() {
+    const searchInput = document.getElementById('search-input');
+    const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    if (!query) {
+        filteredEntries = [...entries];
+    } else {
+        filteredEntries = entries.filter(
+            (entry) =>
+                entry.website.toLowerCase().includes(query) ||
+                entry.username.toLowerCase().includes(query)
+        );
+    }
 }
 
 // ============================================
@@ -614,7 +716,7 @@ async function loadEntries() {
         }
     }
 
-    filteredEntries = [...entries];
+    applySearchFilter();
     renderEntries();
 }
 
@@ -633,14 +735,17 @@ function renderEntries() {
     list.innerHTML = filteredEntries
         .map(
             (entry, index) => `
-        <div class="entry-card" data-id="${entry.id}" style="animation-delay: ${index * 0.05}s">
+        <div class="entry-card" data-id="${escapeAttr(entry.id)}" style="animation-delay: ${index * 0.05}s">
             <div class="entry-header">
                 <div class="entry-website">
-                    <div class="entry-favicon">${getWebsiteInitial(entry.website)}</div>
+                    <div class="entry-favicon">${escapeHtml(getWebsiteInitial(entry.website))}</div>
                     <span class="entry-website-name">${escapeHtml(formatWebsite(entry.website))}</span>
                 </div>
                 <div class="entry-actions">
-                    <button class="btn-icon btn-danger-icon" onclick="window.app.confirmDelete('${entry.id}')" title="${t('title_delete')}">
+                    <button class="btn-icon btn-edit-icon" onclick="window.app.editEntry('${escapeAttr(entry.id)}')" title="${t('title_edit')}">
+                        ✏️
+                    </button>
+                    <button class="btn-icon btn-danger-icon" onclick="window.app.confirmDelete('${escapeAttr(entry.id)}')" title="${t('title_delete')}">
                         🗑️
                     </button>
                 </div>
@@ -648,28 +753,28 @@ function renderEntries() {
             <div class="entry-fields">
                 <div class="entry-field">
                     <div class="entry-field-info">
-                        <span class="entry-field-label">Tài khoản</span>
+                        <span class="entry-field-label">${t('add_username')}</span>
                         <span class="entry-field-value">${escapeHtml(entry.username)}</span>
                     </div>
                     <div class="entry-field-actions">
-                        <button class="btn-icon" onclick="window.app.copyField('${escapeAttr(entry.username)}', 'tài khoản')" title="${t('title_copy')}">
+                        <button class="btn-icon" onclick="window.app.copyEntryField('${escapeAttr(entry.id)}', 'username')" title="${t('title_copy')}">
                             📋
                         </button>
                     </div>
                 </div>
                 <div class="entry-field">
                     <div class="entry-field-info">
-                        <span class="entry-field-label">Mật khẩu</span>
-                        <span class="entry-field-value password-hidden" id="pw-${entry.id}">••••••••</span>
+                        <span class="entry-field-label">${t('add_password')}</span>
+                        <span class="entry-field-value password-hidden" id="pw-${escapeAttr(entry.id)}">••••••••</span>
                     </div>
                     <div class="entry-field-actions">
-                        <button class="btn-icon" onclick="window.app.toggleEncrypted('${entry.id}')" title="${t('title_show_enc')}">
+                        <button class="btn-icon" onclick="window.app.toggleEncrypted('${escapeAttr(entry.id)}')" title="${t('title_show_enc')}">
                             👁️
                         </button>
-                        <button class="btn-icon" onclick="window.app.unlockPassword('${entry.id}')" title="${t('title_decrypt')}">
+                        <button class="btn-icon" onclick="window.app.unlockPassword('${escapeAttr(entry.id)}')" title="${t('title_decrypt')}">
                             🔓
                         </button>
-                        <button class="btn-icon" onclick="window.app.copyField('${escapeAttr(entry.password)}', 'mật khẩu')" title="${t('title_copy')}">
+                        <button class="btn-icon" onclick="window.app.copyEntryField('${escapeAttr(entry.id)}', 'password')" title="${t('title_copy')}">
                             📋
                         </button>
                     </div>
@@ -853,7 +958,7 @@ async function deleteEntry(entryId) {
 
         // Remove from local state
         entries = entries.filter((e) => e.id !== entryId);
-        filteredEntries = filteredEntries.filter((e) => e.id !== entryId);
+        applySearchFilter();
         renderEntries();
 
         hideLoading();
@@ -925,13 +1030,25 @@ function escapeAttr(str) {
         .replace(/>/g, '&gt;');
 }
 
+function copyEntryField(entryId, field) {
+    const entry = entries.find((e) => e.id === entryId);
+    if (!entry) return;
+    if (field === 'username') {
+        copyToClipboard(entry.username, t('lbl_username'));
+    } else if (field === 'password') {
+        copyToClipboard(entry.password, t('lbl_password'));
+    }
+}
+
 // ============================================
 // Global API (for onclick handlers in HTML)
 // ============================================
 window.app = {
+    editEntry: openEditScreen,
     toggleEncrypted: toggleEncryptedVisibility,
     unlockPassword: showUnlockModal,
     confirmDelete: showDeleteConfirm,
+    copyEntryField,
     copyField: (value, label) => copyToClipboard(value, label),
 };
 
@@ -945,6 +1062,16 @@ async function init() {
     initLoginScreen();
     initDashboardScreen();
     initAddScreen();
+
+    document.addEventListener('langchange', () => {
+        if (entries.length > 0 || currentScreen === 'dashboard') {
+            renderEntries();
+        }
+        const setupPw = document.getElementById('setup-master-pw')?.value;
+        if (setupPw) updateStrengthMeter('setup-strength', setupPw);
+        const addPw = document.getElementById('add-password')?.value;
+        if (addPw) updateStrengthMeter('add-strength', addPw);
+    });
 
     // Check if app is already configured
     const config = getConfig();
@@ -987,7 +1114,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 // Register Service Worker
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
         // SW registration failed, likely running from file:// protocol
         // This is fine, PWA features just won't work
     });

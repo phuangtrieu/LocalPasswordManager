@@ -2,6 +2,8 @@
    Password Generator Module
    ============================================ */
 
+import { t } from './i18n.js';
+
 const CHARSETS = {
     uppercase: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
     lowercase: 'abcdefghijklmnopqrstuvwxyz',
@@ -109,12 +111,12 @@ export function getPasswordStrength(password) {
     const percent = Math.min(100, (score / maxScore) * 100);
 
     const levels = [
-        { min: 0, label: 'Rất yếu', color: '#ff4757' },
-        { min: 2, label: 'Yếu', color: '#ff6b4a' },
-        { min: 4, label: 'Trung bình', color: '#ffa502' },
-        { min: 5, label: 'Khá mạnh', color: '#a8cc44' },
-        { min: 6, label: 'Mạnh', color: '#2ed573' },
-        { min: 7, label: 'Rất mạnh', color: '#00d2ff' },
+        { min: 0, label: t('strength_very_weak'), color: '#ff4757' },
+        { min: 2, label: t('strength_weak'), color: '#ff6b4a' },
+        { min: 4, label: t('strength_medium'), color: '#ffa502' },
+        { min: 5, label: t('strength_fair'), color: '#a8cc44' },
+        { min: 6, label: t('strength_strong'), color: '#2ed573' },
+        { min: 7, label: t('strength_very_strong'), color: '#00d2ff' },
     ];
 
     const level = [...levels].reverse().find((l) => score >= l.min);

@@ -90,7 +90,7 @@
 }
 
 .lang-btn.active {
-    background: var(--bg-hover);
+    background: var(--bg-card-hover);
     color: var(--accent-cyan);
     box-shadow: var(--shadow-sm);
 }
@@ -309,7 +309,7 @@ body::before {
 }
 
 .file-input::file-selector-button {
-    background: var(--bg-hover);
+    background: var(--bg-card-hover);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     color: var(--text-primary);
@@ -807,6 +807,14 @@ input[type="range"]::-moz-range-thumb {
 
 .entry-actions .btn-icon:hover {
     background: rgba(255, 255, 255, 0.06);
+}
+
+.entry-actions .btn-edit-icon:hover {
+    background: var(--info-bg);
+}
+
+.entry-actions .btn-danger-icon:hover {
+    background: var(--danger-bg);
 }
 
 .entry-fields {

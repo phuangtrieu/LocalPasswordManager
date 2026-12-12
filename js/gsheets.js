@@ -8,6 +8,7 @@ let accessToken = null;
 let tokenClient = null;
 let sheetId = null;
 let sheetName = null; // Auto-detected (e.g. "Sheet1", "Trang tính1")
+let sheetGridId = 0; // Auto-detected numeric sheetId for batchUpdate
 let tokenExpiresAt = 0;
 
 /**
@@ -31,6 +32,10 @@ export function getSheetId() {
  * Set the Sheet ID (extracted from URL)
  */
 export function setSheetId(id) {
+    if (sheetId !== id) {
+        sheetName = null;
+        sheetGridId = 0;
+    }
     sheetId = id;
 }
 
@@ -179,16 +184,63 @@ async function apiRequest(url, options = {}) {
 }
 
 /**
+ * Convert 1-based column count to A1 column letters (e.g. 4 -> "D")
+ */
+function getColumnLetter(columnNumber) {
+    let col = '';
+    let num = columnNumber;
+    while (num > 0) {
+        const rem = (num - 1) % 26;
+        col = String.fromCharCode(65 + rem) + col;
+        num = Math.floor((num - 1) / 26);
+    }
+    return col || 'A';
+}
+
+/**
+ * Format and URL-encode an A1 range with proper single-quote escaping
+ */
+function formatSheetRange(rangeSuffix = '') {
+    const rawName = (sheetName || 'Sheet1').replace(/'/g, "''");
+    const quotedName = `'${rawName}'`;
+    const full = rangeSuffix ? `${quotedName}!${rangeSuffix}` : quotedName;
+    return encodeURIComponent(full);
+}
+
+/**
+ * Ensure first sheet's title and numeric sheetId are loaded
+ */
+async function ensureSheetMetadata() {
+    if (sheetName) return;
+    try {
+        const data = await apiRequest(
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=properties.title,sheets.properties(sheetId,title)`
+        );
+        if (data.sheets && data.sheets.length > 0) {
+            sheetName = data.sheets[0].properties.title;
+            sheetGridId = data.sheets[0].properties.sheetId ?? 0;
+        }
+    } catch (err) {
+        // Let caller's API request surface auth/network errors if needed
+        if (err.message === 'NOT_AUTHENTICATED' || err.message === 'TOKEN_EXPIRED') {
+            throw err;
+        }
+        console.warn('Could not auto-detect sheet metadata:', err);
+    }
+}
+
+/**
  * Test connection and auto-detect sheet tab name
  */
 export async function testConnection() {
     try {
         const data = await apiRequest(
-            `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=properties.title,sheets.properties.title`
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=properties.title,sheets.properties(sheetId,title)`
         );
-        // Auto-detect the first sheet's name
+        // Auto-detect the first sheet's name and numeric ID
         if (data.sheets && data.sheets.length > 0) {
             sheetName = data.sheets[0].properties.title;
+            sheetGridId = data.sheets[0].properties.sheetId ?? 0;
             console.log('Detected sheet name:', sheetName);
         }
         return { success: true, title: data.properties?.title };
@@ -212,25 +264,27 @@ export function setSheetName(name) {
 }
 
 /**
- * Fetch all rows from Sheet1
+ * Fetch all rows from the first sheet
  * @returns {Array<Array<string>>} 2D array of cell values
  */
 export async function fetchAllRows() {
-    const name = encodeURIComponent(sheetName || 'Sheet1');
+    await ensureSheetMetadata();
+    const range = formatSheetRange();
     const data = await apiRequest(
-        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${name}`
+        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}`
     );
     return data.values || [];
 }
 
 /**
- * Append a new row to Sheet1
+ * Append a new row to the first sheet
  * @param {Array<string>} rowData - Array of cell values
  */
 export async function appendRow(rowData) {
-    const name = encodeURIComponent(sheetName || 'Sheet1');
+    await ensureSheetMetadata();
+    const range = formatSheetRange();
     return apiRequest(
-        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${name}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
         {
             method: 'POST',
             body: JSON.stringify({
@@ -241,14 +295,36 @@ export async function appendRow(rowData) {
 }
 
 /**
+ * Update an entire row by 0-based index
+ * @param {number} rowIndex - 0-based row index
+ * @param {Array<string>} rowData - Array of cell values
+ */
+export async function updateRow(rowIndex, rowData) {
+    await ensureSheetMetadata();
+    const rowNumber = rowIndex + 1;
+    const endCol = getColumnLetter(rowData.length);
+    const range = formatSheetRange(`A${rowNumber}:${endCol}${rowNumber}`);
+    return apiRequest(
+        `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?valueInputOption=RAW`,
+        {
+            method: 'PUT',
+            body: JSON.stringify({
+                values: [rowData],
+            }),
+        }
+    );
+}
+
+/**
  * Update a specific cell range
- * @param {string} range - Cell range (e.g., "Sheet1!A1")
+ * @param {string} range - Cell range (e.g., "C1" or "Sheet1!A1")
  * @param {string} value - New value
  */
 export async function updateCell(range, value) {
-    // range should be like "C1" — we prepend the sheet name
-    const name = encodeURIComponent(sheetName || 'Sheet1');
-    const fullRange = range.includes('!') ? range : `${name}!${range}`;
+    await ensureSheetMetadata();
+    const fullRange = range.includes('!')
+        ? encodeURIComponent(range)
+        : formatSheetRange(range);
     return apiRequest(
         `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${fullRange}?valueInputOption=RAW`,
         {
@@ -265,6 +341,7 @@ export async function updateCell(range, value) {
  * @param {number} rowIndex - 0-based row index to delete
  */
 export async function deleteRow(rowIndex) {
+    await ensureSheetMetadata();
     return apiRequest(
         `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`,
         {
@@ -274,7 +351,7 @@ export async function deleteRow(rowIndex) {
                     {
                         deleteDimension: {
                             range: {
-                                sheetId: 0, // First sheet
+                                sheetId: sheetGridId,
                                 dimension: 'ROWS',
                                 startIndex: rowIndex,
                                 endIndex: rowIndex + 1,

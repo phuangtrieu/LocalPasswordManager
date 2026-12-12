@@ -2,7 +2,7 @@
     "name": "Password In Your Hands - Password Manager",
     "short_name": "Password In Your Hands",
     "description": "Quản lý mật khẩu an toàn, đồng bộ qua Google Sheets",
-    "start_url": "/index.html",
+    "start_url": "./index.html",
     "display": "standalone",
     "orientation": "portrait",
     "background_color": "#0a0e1a",

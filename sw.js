@@ -2,18 +2,19 @@
    Service Worker — SecureVault PWA
    ============================================ */
 
-const CACHE_NAME = 'piyh-v2';
+const CACHE_NAME = 'piyh-v3';
 const ASSETS_TO_CACHE = [
-    '/index.html',
-    '/css/style.css',
-    '/js/app.js',
-    '/js/auth.js',
-    '/js/crypto.js',
-    '/js/gsheets.js',
-    '/js/password-gen.js',
-    '/js/utils.js',
-    '/js/i18n.js',
-    '/manifest.json',
+    './',
+    './index.html',
+    './css/style.css',
+    './js/app.js',
+    './js/auth.js',
+    './js/crypto.js',
+    './js/gsheets.js',
+    './js/password-gen.js',
+    './js/utils.js',
+    './js/i18n.js',
+    './manifest.json',
 ];
 
 // Install — cache static assets

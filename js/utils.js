@@ -14,9 +14,13 @@ export function generateId() {
  * Copy text to clipboard and show toast
  */
 export async function copyToClipboard(text, label = '') {
+    const successMsg = label
+        ? `${t('toast_copy_success')}${label}!`
+        : `${t('toast_copy_success').trim()}!`;
+
     try {
         await navigator.clipboard.writeText(text);
-        showToast(`Đã sao chép${label ? ' ' + label : ''}!`, 'success');
+        showToast(successMsg, 'success');
         return true;
     } catch (err) {
         // Fallback for older browsers / insecure contexts
@@ -31,10 +35,10 @@ export async function copyToClipboard(text, label = '') {
             textarea.select();
             document.execCommand('copy');
             document.body.removeChild(textarea);
-            showToast(`Đã sao chép${label ? ' ' + label : ''}!`, 'success');
+            showToast(successMsg, 'success');
             return true;
         } catch (fallbackErr) {
-            showToast('Không thể sao chép. Hãy copy thủ công.', 'error');
+            showToast(t('toast_copy_error'), 'error');
             return false;
         }
     }
@@ -93,7 +97,7 @@ export function debounce(fn, delay = 300) {
 /**
  * Show loading overlay
  */
-export function showLoading(message = 'Đang tải...') {
+export function showLoading(message = t('toast_loading')) {
     let overlay = document.getElementById('loading-overlay');
     if (!overlay) {
         overlay = document.createElement('div');

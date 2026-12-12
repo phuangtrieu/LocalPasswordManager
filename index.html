@@ -28,9 +28,9 @@
 
     <div class="lang-toggle-container">
         <div class="lang-toggle">
-            <button class="lang-btn" data-lang="vi">VI</button>
+            <button type="button" class="lang-btn" data-lang="vi">VI</button>
             <div class="lang-divider"></div>
-            <button class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
         </div>
     </div>
 
@@ -216,13 +216,13 @@
     </div>
 
     <!-- ============================================
-         SCREEN 4: ADD NEW PASSWORD
+         SCREEN 4: ADD / EDIT PASSWORD
          ============================================ -->
     <div id="add-screen" class="screen hidden">
         <div class="screen-content">
             <div class="add-header">
                 <button id="btn-back" class="btn-icon" title="Quay lại" data-i18n-title="title_back">←</button>
-                <h1 data-i18n="add_title">Thêm mật khẩu</h1>
+                <h1 id="add-screen-title" data-i18n="add_title">Thêm mật khẩu</h1>
             </div>
 
             <div class="card">

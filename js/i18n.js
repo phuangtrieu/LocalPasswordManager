@@ -41,8 +41,9 @@ const dictionary = {
         empty_title: 'Chưa có mật khẩu nào',
         empty_subtitle: 'Nhấn nút + để thêm mật khẩu đầu tiên',
         
-        // Add Screen
+        // Add / Edit Screen
         add_title: 'Thêm mật khẩu',
+        edit_title: 'Cập nhật mật khẩu',
         add_website: 'Trang web / Dịch vụ',
         add_website_ph: 'vd: google.com, facebook.com',
         add_username: 'Tài khoản',
@@ -53,6 +54,7 @@ const dictionary = {
         btn_copy: '📋 Sao chép',
         gen_len: 'Độ dài: ',
         btn_save: '💾 Lưu mật khẩu',
+        btn_update: '💾 Cập nhật mật khẩu',
         
         // Modals
         modal_unlock_title: '🔓 Giải mã mật khẩu',
@@ -64,6 +66,7 @@ const dictionary = {
         title_logout: 'Đăng xuất',
         title_add: 'Thêm mật khẩu mới',
         title_back: 'Quay lại',
+        title_edit: 'Chỉnh sửa mật khẩu',
         title_delete: 'Xóa',
         title_copy: 'Sao chép',
         title_show_enc: 'Hiện mã hóa',
@@ -113,15 +116,31 @@ const dictionary = {
         toast_sync_success: 'Đã đồng bộ dữ liệu',
         toast_logout: 'Đã đăng xuất',
         toast_fill_all: 'Vui lòng điền đủ thông tin',
-        toast_saving: 'Đang lưu...',
+        toast_saving: 'Đang mã hóa và lưu...',
         toast_save_success: 'Đã lưu mật khẩu thành công!',
         toast_save_error: 'Lỗi lưu: ',
+        toast_updating: 'Đang mã hóa và cập nhật...',
+        toast_update_success: 'Đã cập nhật mật khẩu thành công!',
+        toast_update_error: 'Lỗi cập nhật: ',
+        toast_update_not_found: 'Không tìm thấy mật khẩu trên Google Sheet',
         toast_deleting: 'Đang xóa...',
         toast_delete_success: 'Đã xóa mật khẩu thành công!',
         toast_delete_error: 'Lỗi xóa: ',
         toast_decrypted: 'Đã giải mã mật khẩu',
         toast_copy_success: 'Đã sao chép ',
-        toast_copy_error: 'Không thể sao chép!',
+        toast_copy_error: 'Không thể sao chép. Hãy copy thủ công.',
+        toast_loading: 'Đang tải...',
+        status_conn_error: '<span class="status-dot"></span><span>Lỗi kết nối</span>',
+        status_sheet_denied: '<span class="status-dot"></span><span>Không thể truy cập Sheet</span>',
+        status_connected_prefix: 'Đã kết nối: ',
+
+        // Password strength
+        strength_very_weak: 'Rất yếu',
+        strength_weak: 'Yếu',
+        strength_medium: 'Trung bình',
+        strength_fair: 'Khá mạnh',
+        strength_strong: 'Mạnh',
+        strength_very_strong: 'Rất mạnh',
         
         // Labels in JS
         lbl_username: 'tài khoản',
@@ -169,8 +188,9 @@ const dictionary = {
         empty_title: 'No passwords yet',
         empty_subtitle: 'Tap the + button to add your first password',
         
-        // Add Screen
+        // Add / Edit Screen
         add_title: 'Add Password',
+        edit_title: 'Update Password',
         add_website: 'Website / Service',
         add_website_ph: 'e.g. google.com, facebook.com',
         add_username: 'Username',
@@ -181,6 +201,7 @@ const dictionary = {
         btn_copy: '📋 Copy',
         gen_len: 'Length: ',
         btn_save: '💾 Save Password',
+        btn_update: '💾 Update Password',
         
         // Titles
         title_export: 'Export Config (Backup)',
@@ -188,6 +209,7 @@ const dictionary = {
         title_logout: 'Logout',
         title_add: 'Add new password',
         title_back: 'Go Back',
+        title_edit: 'Edit password',
         title_delete: 'Delete',
         title_copy: 'Copy',
         title_show_enc: 'Show Encrypted',
@@ -239,15 +261,31 @@ const dictionary = {
         toast_sync_success: 'Data synced successfully',
         toast_logout: 'Logged out',
         toast_fill_all: 'Please fill in all fields',
-        toast_saving: 'Saving...',
+        toast_saving: 'Encrypting and saving...',
         toast_save_success: 'Password saved successfully!',
         toast_save_error: 'Save error: ',
+        toast_updating: 'Encrypting and updating...',
+        toast_update_success: 'Password updated successfully!',
+        toast_update_error: 'Update error: ',
+        toast_update_not_found: 'Password entry not found in Google Sheet',
         toast_deleting: 'Deleting...',
         toast_delete_success: 'Password deleted successfully!',
         toast_delete_error: 'Delete error: ',
         toast_decrypted: 'Password decrypted',
         toast_copy_success: 'Copied ',
-        toast_copy_error: 'Failed to copy!',
+        toast_copy_error: 'Failed to copy. Please copy manually.',
+        toast_loading: 'Loading...',
+        status_conn_error: '<span class="status-dot"></span><span>Connection error</span>',
+        status_sheet_denied: '<span class="status-dot"></span><span>Cannot access Sheet</span>',
+        status_connected_prefix: 'Connected: ',
+
+        // Password strength
+        strength_very_weak: 'Very weak',
+        strength_weak: 'Weak',
+        strength_medium: 'Medium',
+        strength_fair: 'Fairly strong',
+        strength_strong: 'Strong',
+        strength_very_strong: 'Very strong',
         
         // Labels in JS
         lbl_username: 'username',
@@ -267,22 +305,7 @@ export function setLang(lang) {
         localStorage.setItem('securevault_lang', lang);
         updateDOM();
         updateLanguageToggleUI();
-        
-        // Also update placeholders via manual query if they have data-i18n
-        document.querySelectorAll('input[data-i18n-ph]').forEach(el => {
-            const key = el.getAttribute('data-i18n-ph');
-            if (dictionary[currentLang][key]) {
-                el.placeholder = dictionary[currentLang][key];
-            }
-        });
-        
-        // Update titles
-        document.querySelectorAll('[data-i18n-title]').forEach(el => {
-            const key = el.getAttribute('data-i18n-title');
-            if (dictionary[currentLang][key]) {
-                el.title = dictionary[currentLang][key];
-            }
-        });
+        document.dispatchEvent(new CustomEvent('langchange', { detail: { lang } }));
     }
 }
 
